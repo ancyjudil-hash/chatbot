@@ -1,0 +1,2876 @@
+import streamlit as st
+import faiss
+from sentence_transformers import SentenceTransformer
+import numpy as np
+import pandas as pd
+from io import StringIO
+import chardet
+from PyPDF2 import PdfReader
+from docx import Document
+import math
+import re
+import torch
+from typing import List, Dict, Tuple, Optional
+from difflib import SequenceMatcher
+import warnings
+warnings.filterwarnings('ignore')
+import random
+import time
+
+# -----------------------------
+# CUSTOM CSS FOR BLACK THEME WITH DEEPSEEK-LIKE UI
+# -----------------------------
+def apply_custom_css():
+    st.markdown("""
+    <style>
+    /* Main background */
+    .stApp {
+        background-color: #0E1117;
+    }
+    
+    /* Sidebar styling */
+    [data-testid="stSidebar"] {
+        background-color: #1A1D29 !important;
+        border-right: 1px solid #2D3748 !important;
+    }
+    
+    /* Main content area */
+    .main .block-container {
+        padding-top: 2rem;
+        padding-left: 3rem;
+        padding-right: 3rem;
+    }
+    
+    /* Chat container styling */
+    .stChatMessage {
+        padding: 1rem;
+        border-radius: 10px;
+        margin-bottom: 1rem;
+    }
+    
+    /* User message styling */
+    .stChatMessage[data-testid="stChatMessage"]:has(div[data-testid="stChatMessageUser"]) {
+        background-color: #1E1E1E;
+        border-left: 4px solid #00B4D8;
+    }
+    
+    /* Assistant message styling */
+    .stChatMessage[data-testid="stChatMessage"]:has(div[data-testid="stChatMessageAssistant"]) {
+        background-color: #1E1E1E;
+        border-left: 4px solid #00D4AA;
+    }
+    
+    /* Welcome card inside chat */
+    .welcome-card {
+        background: linear-gradient(135deg, #1E1E1E 0%, #2A2A2A 100%);
+        padding: 1.5rem;
+        border-radius: 10px;
+        border-left: 4px solid #00D4AA;
+        color: #CCCCCC;
+    }
+    
+    .welcome-title {
+        color: #00D4AA !important;
+        margin-top: 0 !important;
+        font-size: 1.3rem !important;
+    }
+    
+    .feature-card {
+        background: rgba(0, 180, 216, 0.1);
+        padding: 1rem;
+        border-radius: 8px;
+        border: 1px solid rgba(0, 180, 216, 0.3);
+    }
+    
+    .feature-card-alt {
+        background: rgba(0, 212, 170, 0.1);
+        border: 1px solid rgba(0, 212, 170, 0.3);
+    }
+    
+    .feature-title {
+        color: #00B4D8 !important;
+        margin: 0 0 0.5rem 0 !important;
+        display: block;
+    }
+    
+    .feature-title-alt {
+        color: #00D4AA !important;
+    }
+    
+    .feature-text {
+        margin: 0.5rem 0 0 0 !important;
+        font-size: 0.9em !important;
+        color: #CCCCCC !important;
+        line-height: 1.4;
+    }
+    
+    .tip-text {
+        color: #888 !important;
+        font-size: 0.9em !important;
+        margin-top: 1rem !important;
+        border-top: 1px solid #333 !important;
+        padding-top: 0.5rem !important;
+    }
+    
+    /* Chat input styling */
+    .stChatInput > div > div {
+        background-color: #1E1E1E !important;
+        border: 1px solid #333 !important;
+        border-radius: 10px !important;
+    }
+    
+    .stChatInput textarea {
+        color: white !important;
+        background-color: #1E1E1E !important;
+    }
+    
+    /* Button styling */
+    .stButton > button {
+        background-color: #2D3748 !important;
+        color: white !important;
+        border: 1px solid #4A5568 !important;
+        border-radius: 8px !important;
+        padding: 0.5rem 1rem !important;
+        font-weight: 500 !important;
+        transition: all 0.3s !important;
+    }
+    
+    .stButton > button:hover {
+        background-color: #4A5568 !important;
+        transform: translateY(-2px) !important;
+        box-shadow: 0 4px 12px rgba(0, 180, 216, 0.2) !important;
+    }
+    
+    /* Primary button */
+    .stButton > button[kind="primary"] {
+        background-color: #00D4AA !important;
+        border: none !important;
+    }
+    
+    .stButton > button[kind="primary"]:hover {
+        background-color: #00B894 !important;
+        box-shadow: 0 4px 12px rgba(0, 212, 170, 0.3) !important;
+    }
+    
+    /* Secondary button */
+    .stButton > button[kind="secondary"] {
+        background-color: transparent !important;
+        border: 1px solid #4A5568 !important;
+    }
+    
+    .stButton > button[kind="secondary"]:hover {
+        background-color: #2D3748 !important;
+        border-color: #00B4D8 !important;
+    }
+    
+    /* Navigation button styling */
+    .nav-button {
+        font-size: 1.2rem !important;
+        border-radius: 10px !important;
+        padding: 0.75rem 0.5rem !important;
+        min-height: 50px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    
+    .nav-button-active {
+        background-color: #00D4AA !important;
+        color: white !important;
+        box-shadow: 0 0 10px rgba(0, 212, 170, 0.3) !important;
+    }
+    
+    .nav-button-inactive {
+        background-color: #2D3748 !important;
+        color: #A0AEC0 !important;
+    }
+    
+    .nav-button-inactive:hover {
+        background-color: #4A5568 !important;
+        color: #E2E8F0 !important;
+    }
+    
+    /* File uploader styling */
+    .stFileUploader > div > div {
+        background-color: #1E1E1E !important;
+        border: 2px dashed #4A5568 !important;
+        border-radius: 10px !important;
+    }
+    
+    .stFileUploader > div > div:hover {
+        border-color: #00B4D8 !important;
+    }
+    
+    /* Metric cards */
+    [data-testid="stMetric"] {
+        background-color: #1E1E1E;
+        padding: 1rem;
+        border-radius: 10px;
+        border: 1px solid #333;
+    }
+    
+    [data-testid="stMetricValue"] {
+        color: #00D4AA !important;
+        font-weight: bold !important;
+    }
+    
+    [data-testid="stMetricLabel"] {
+        color: #CCCCCC !important;
+    }
+    
+    /* Expander styling */
+    .streamlit-expanderHeader {
+        background-color: #1E1E1E !important;
+        color: white !important;
+        border: 1px solid #333 !important;
+        border-radius: 8px !important;
+    }
+    
+    .streamlit-expanderContent {
+        background-color: #1E1E1E !important;
+        color: white !important;
+    }
+    
+    /* Headers */
+    h1, h2, h3 {
+        color: #FFFFFF !important;
+    }
+    
+    h1 {
+        border-bottom: 2px solid #00D4AA;
+        padding-bottom: 0.5rem;
+        margin-bottom: 1.5rem !important;
+    }
+    
+    /* Text color */
+    .stMarkdown, .stText {
+        color: #CCCCCC !important;
+    }
+    
+    /* Divider */
+    hr {
+        border-color: #2D3748 !important;
+        margin: 2rem 0 !important;
+    }
+    
+    /* Success/Info/Warning boxes */
+    .stAlert {
+        background-color: #1E1E1E !important;
+        border: 1px solid #333 !important;
+        border-radius: 8px !important;
+    }
+    
+    /* Toast notifications */
+    .stToast {
+        background-color: #1E1E1E !important;
+        border: 1px solid #00D4AA !important;
+        color: white !important;
+    }
+    
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+        width: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+        background: #1E1E1E;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+        background: #4A5568;
+        border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+        background: #00B4D8;
+    }
+    
+    /* Code blocks */
+    code {
+        background-color: #2D2D2D !important;
+        color: #00D4AA !important;
+        padding: 2px 6px !important;
+        border-radius: 4px !important;
+        font-family: 'Courier New', monospace !important;
+    }
+    
+    /* List styling */
+    ul, ol {
+        color: #CCCCCC !important;
+        padding-left: 1.5rem !important;
+    }
+    
+    /* Link styling */
+    a {
+        color: #00B4D8 !important;
+        text-decoration: none !important;
+    }
+    
+    a:hover {
+        text-decoration: underline !important;
+        color: #0093C4 !important;
+    }
+    
+    /* Status indicators */
+    .status-indicator {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 8px;
+    }
+    
+    .status-active {
+        background-color: #00D4AA;
+        box-shadow: 0 0 10px #00D4AA;
+    }
+    
+    .status-inactive {
+        background-color: #666;
+    }
+    
+    /* Progress bar */
+    .stProgress > div > div > div > div {
+        background-color: #00D4AA;
+    }
+    
+    /* Calculation form styling */
+    .calculation-form {
+        background: rgba(30, 30, 30, 0.8);
+        padding: 1.5rem;
+        border-radius: 10px;
+        border: 1px solid #333;
+        margin-bottom: 1rem;
+    }
+    
+    .calculation-result {
+        background: linear-gradient(135deg, rgba(0, 180, 216, 0.1), rgba(0, 212, 170, 0.1));
+        padding: 1.5rem;
+        border-radius: 10px;
+        border: 1px solid rgba(0, 212, 170, 0.3);
+        margin-top: 1rem;
+    }
+    
+    .calculation-header {
+        color: #00D4AA;
+        margin-bottom: 1rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 2px solid rgba(0, 212, 170, 0.3);
+    }
+    
+    /* Input field styling */
+    .stNumberInput > div > div > input {
+        background-color: #1E1E1E !important;
+        color: white !important;
+        border: 1px solid #444 !important;
+    }
+    
+    .stSelectbox > div > div > div {
+        background-color: #1E1E1E !important;
+        color: white !important;
+        border: 1px solid #444 !important;
+    }
+    
+    /* Form label styling */
+    .stForm .stMarkdown p {
+        color: #CCCCCC !important;
+        font-weight: 500;
+    }
+    
+    /* Table styling */
+    .stDataFrame {
+        background-color: #1E1E1E !important;
+    }
+    
+    /* Chat history items */
+    .chat-history-item {
+        background-color: #2D3748;
+        border: 1px solid #4A5568;
+        border-radius: 8px;
+        padding: 0.75rem;
+        margin-bottom: 0.5rem;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    
+    .chat-history-item:hover {
+        background-color: #4A5568;
+        border-color: #00B4D8;
+    }
+    
+    /* Document card */
+    .document-card {
+        background-color: #2D3748;
+        border: 1px solid #4A5568;
+        border-radius: 8px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+    
+    /* Query suggestion buttons */
+    .query-suggestion {
+        font-size: 0.9em !important;
+        padding: 0.5rem !important;
+        text-align: left !important;
+    }
+    
+    /* Current page indicator */
+    .current-page-indicator {
+        background: linear-gradient(135deg, rgba(0, 212, 170, 0.1), rgba(0, 180, 216, 0.1));
+        border: 1px solid rgba(0, 212, 170, 0.3);
+        border-radius: 8px;
+        padding: 1rem;
+        margin: 1rem 0;
+    }
+    
+    /* Out of scope warning */
+    .out-of-scope-warning {
+        background: rgba(255, 107, 107, 0.1);
+        border: 1px solid rgba(255, 107, 107, 0.3);
+        border-radius: 8px;
+        padding: 1rem;
+        margin: 1rem 0;
+    }
+    
+    .out-of-scope-title {
+        color: #FF6B6B !important;
+    }
+    
+    /* HVAC-specific indicator */
+    .hvac-indicator {
+        background: rgba(0, 212, 170, 0.1);
+        border: 1px solid rgba(0, 212, 170, 0.3);
+        border-radius: 8px;
+        padding: 0.5rem 1rem;
+        display: inline-block;
+        margin: 0.5rem 0;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+# -----------------------------
+# IMPORT KNOWLEDGE BASE
+# -----------------------------
+# Import from separate knowledge_base.py file
+try:
+    import sys
+    import os
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+    from knowledge_base import HVAC_KNOWLEDGE, HVAC_FAQ
+except ImportError:
+    # Fallback if knowledge_base.py is not found
+    HVAC_KNOWLEDGE = {}
+    HVAC_FAQ = {}
+
+# -----------------------------
+# HVAC DATA
+# -----------------------------
+PIPE_TABLE = [
+    (2, "1/2 inch", 12),
+    (4, "3/4 inch", 20),
+    (7, "1 inch", 25),
+    (15, "1 1/4 inch", 32),
+    (23, "1 1/2 inch", 40),
+    (45, "2 inch", 50),
+    (73, "2 1/2 inch", 65),
+    (130, "3 inch", 80),
+    (268, "4 inch", 100),
+    (499, "5 inch", 125),
+    (721, "6 inch", 150),
+    (1248, "8 inch", 200),
+    (1967, "10 inch", 250),
+    (2818, "12 inch", 300),
+    (3436, "14 inch", 350),
+    (4552, "16 inch", 400),
+    (5824, "18 inch", 450),
+    (7253, "20 inch", 500),
+    (10593, "24 inch", 600),
+    (14533, "28 inch", 700),
+    (16745, "30 inch", 750)
+]
+
+SUN_GAIN_VALUES = {
+    'north': 14,
+    'northeast': 12,
+    'east': 12,
+    'southeast': 12,
+    'south': 100,
+    'southwest': 164,
+    'west': 123,
+    'northwest': 123
+}
+
+# -----------------------------
+# CONVERSATIONAL RESPONSES
+# -----------------------------
+CONVERSATIONAL_RESPONSES = {
+    "greetings": [
+        """**👋 Hello! I'm Your HVAC Engineering Assistant** 
+
+I specialize exclusively in **Heating, Ventilation, and Air Conditioning** engineering topics. 
+
+**How can I assist you with HVAC engineering today?**""",
+        
+        """**🔧 Welcome to HVAC Engineering Support!** 
+
+I'm here to help with all your **HVAC-specific** needs:
+- TR calculations and cooling load analysis
+- HVAC system design and selection
+- Equipment specifications and comparisons
+- Energy efficiency improvements
+- Code compliance and standards
+
+**What HVAC topic would you like to explore?**""",
+        
+        """**🏗️ HVAC Engineering Assistant Ready!** 
+
+As your dedicated HVAC specialist, I can help with:
+1. HVAC calculations and analysis
+2. System design questions
+3. Equipment selection guidance
+4. Technical specifications
+5. Energy efficiency optimization
+
+**Ask me anything about HVAC engineering!**"""
+    ],
+    
+    "help_offers": [
+        """**Here's how I can assist with HVAC Engineering:** 🔧
+
+**📊 HVAC Calculations:**
+• Complete TR/tonnage calculations
+• Heat load analysis and cooling load calculations
+• Duct and pipe sizing calculations
+• Energy efficiency calculations
+• CFM and airflow calculations
+
+**🔧 HVAC Systems & Equipment:**
+• Chiller systems (air-cooled, water-cooled)
+• VRF vs VAV system comparisons
+• AHU and FCU specifications
+• Boiler and furnace selection
+• Heat pump systems
+
+**📐 Design & Engineering:**
+• HVAC system design principles
+• Equipment selection and sizing
+• Code compliance (ASHRAE, SMACNA)
+• Energy modeling and optimization
+• Retrofit and upgrade planning
+
+**💡 Expert HVAC Knowledge:**
+• Terminology and standards
+• Best practices and guidelines
+• Troubleshooting assistance
+• Maintenance procedures
+• Industry insights
+
+**Ready to work on your HVAC project?** You can ask me questions, start calculations, or upload HVAC documents!""",
+        
+        """**I specialize exclusively in HVAC Engineering!** 🏗️
+
+**What I can help you with:**
+✅ **TR & Load Calculations** - Step-by-step HVAC calculations
+✅ **HVAC Document Analysis** - Analyze HVAC PDFs, specs, manuals
+✅ **Expert HVAC Q&A** - System concepts, design, troubleshooting
+✅ **Equipment Sizing** - Proper HVAC equipment selection
+
+**Try asking me HVAC-specific questions:**
+• "Start a TR calculation"
+• "What is VRF system?"
+• "How to calculate duct sizing?"
+• "Compare air-cooled vs water-cooled chillers"
+• "What are ASHRAE ventilation requirements?" """,
+        
+        """**As your HVAC Engineering Assistant, I offer:** 📈
+
+**🔧 Comprehensive HVAC Calculations:**
+- Detailed TR calculation with all parameters
+- Solar gain analysis for HVAC design
+- Ventilation requirements calculation
+- System sizing recommendations
+
+**📄 HVAC Document Intelligence:**
+- Process uploaded HVAC technical documents
+- Get answers based on your HVAC files
+- Extract and summarize HVAC technical data
+
+**🏆 Expert HVAC Knowledge:**
+- HVAC terminology and industry standards
+- Design best practices for HVAC systems
+- Energy efficiency strategies
+- Maintenance and troubleshooting guidelines
+
+**What HVAC topic would you like to work on today?**"""
+    ]
+}
+
+# -----------------------------
+# QUERY SUGGESTIONS (HVAC ONLY)
+# -----------------------------
+QUERY_SUGGESTIONS = [
+    {"icon": "🔧", "text": "Start TR calculation", "type": "calculation"},
+    {"icon": "🏗️", "text": "What is HVAC?", "type": "knowledge"},
+    {"icon": "📊", "text": "How to calculate cooling load?", "type": "calculation"},
+    {"icon": "🌞", "text": "Explain solar gain calculation", "type": "knowledge"},
+    {"icon": "📄", "text": "What HVAC documents can I upload?", "type": "document"},
+    {"icon": "💨", "text": "Help with duct sizing", "type": "calculation"},
+    {"icon": "❄️", "text": "What is a chiller?", "type": "knowledge"},
+    {"icon": "⚡", "text": "How to improve HVAC efficiency?", "type": "knowledge"},
+    {"icon": "🏢", "text": "What is AHU?", "type": "knowledge"},
+    {"icon": "🌡️", "text": "VRF vs VAV comparison", "type": "knowledge"},
+    {"icon": "📐", "text": "Duct sizing calculation", "type": "calculation"},
+    {"icon": "📈", "text": "How to calculate CFM?", "type": "calculation"},
+    {"icon": "🔥", "text": "What is heat pump?", "type": "knowledge"},
+    {"icon": "💧", "text": "Chilled water system basics", "type": "knowledge"},
+    {"icon": "🏭", "text": "Commercial HVAC design", "type": "knowledge"},
+    {"icon": "🔩", "text": "HVAC installation guidelines", "type": "knowledge"}
+]
+
+# -----------------------------
+# CREATE WELCOME MESSAGE
+# -----------------------------
+def create_welcome_message():
+    """Create welcome message with HTML formatting"""
+    return """
+<div class="welcome-card">
+<h3 class="welcome-title">🔧 HVAC Engineering Assistant</h3>
+<p style="color: #CCCCCC;">Welcome! I'm your <strong>HVAC Engineering Assistant</strong> focused exclusively on Heating, Ventilation, and Air Conditioning topics.</p>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0;">
+<div class="feature-card">
+<strong class="feature-title">📊 HVAC Calculations</strong>
+<p class="feature-text">TR/tonnage calculations<br>Heat load analysis<br>System sizing<br>Duct & pipe design</p>
+</div>
+
+<div class="feature-card feature-card-alt">
+<strong class="feature-title feature-title-alt">📚 HVAC Documents</strong>
+<p class="feature-text">Upload & analyze HVAC files<br>Extract HVAC specifications<br>Document Q&A<br>Technical summaries</p>
+</div>
+</div>
+
+<div class="feature-card" style="grid-column: span 2; margin-top: 0.5rem;">
+<strong class="feature-title">💡 Expert HVAC Knowledge</strong>
+<p class="feature-text">HVAC terminology & standards<br>System design principles<br>Energy efficiency<br>Maintenance & troubleshooting</p>
+</div>
+
+<div class="hvac-indicator" style="margin: 1rem 0;">
+<strong>🎯 Specialized Focus:</strong> I work exclusively on HVAC and mechanical engineering topics.
+</div>
+
+<p style="color: #CCCCCC; margin-bottom: 0.5rem; margin-top: 1rem;"><strong>💡 Try asking about HVAC:</strong></p>
+<ul style="color: #CCCCCC; margin-top: 0.5rem;">
+<li>"Start TR calculation" - For cooling load analysis</li>
+<li>"What is VRF system?" - System explanations</li>
+<li>"Upload HVAC documents" - Document analysis</li>
+<li>"How to improve HVAC efficiency?" - Energy saving tips</li>
+<li>"Compare chiller types" - Equipment selection</li>
+</ul>
+
+<p class="tip-text">
+💡 <strong>Note:</strong> I specialize exclusively in <strong>HVAC Engineering</strong> topics. For other subjects, please consult appropriate specialists.
+</p>
+</div>
+"""
+
+# -----------------------------
+# SIMPLIFIED TEXT PROCESSING
+# -----------------------------
+class AdvancedTextProcessor:
+    def __init__(self):
+        self.hvac_keywords = self._load_hvac_vocabulary()
+    
+    def _load_hvac_vocabulary(self):
+        """Load comprehensive HVAC vocabulary"""
+        hvac_terms = [
+            # Basic concepts
+            'hvac', 'heating', 'ventilation', 'air conditioning', 'cooling', 'refrigeration',
+            'thermal comfort', 'indoor air quality', 'iaq', 'energy efficiency',
+            
+            # Systems
+            'vrf', 'vav', 'fcu', 'ahu', 'chiller', 'heat pump', 'package unit', 'split system',
+            'ducted', 'ductless', 'centralized', 'decentralized', 'rooftop', 'rtu',
+            
+            # Components
+            'compressor', 'condenser', 'evaporator', 'coil', 'cooling tower', 'boiler',
+            'furnace', 'air handler', 'duct', 'ductwork', 'pipe', 'valve', 'damper',
+            'filter', 'thermostat', 'sensor', 'controller', 'actuator', 'fan', 'blower',
+            'pump', 'motor', 'vfd', 'variable frequency drive',
+            
+            # Measurements
+            'tr', 'ton', 'btu', 'kw', 'cfm', 'gpm', 'psi', 'pa', 'temperature', 'humidity',
+            'pressure', 'velocity', 'flow rate', 'ach', 'air changes',
+            
+            # Calculations
+            'heat load', 'cooling load', 'solar gain', 'infiltration', 'ventilation',
+            'sensible heat', 'latent heat', 'total heat', 'pressure drop', 'friction loss',
+            
+            # Standards
+            'ashrae', 'standard', 'code', 'compliance', 'certification', 'leed', 'energy star',
+            
+            # Design
+            'sizing', 'selection', 'layout', 'design', 'installation', 'commissioning',
+            'maintenance', 'troubleshooting', 'optimization',
+            
+            # Energy
+            'efficiency', 'seer', 'eer', 'cop', 'energy savings', 'retrofit', 'upgrade'
+        ]
+        return hvac_terms
+    
+    def preprocess_text(self, text: str) -> List[Dict]:
+        """Process text into chunks with HVAC relevance scoring"""
+        if not text:
+            return []
+        
+        # Clean text
+        text = re.sub(r'\s+', ' ', text).strip()
+        
+        if len(text) < 50:
+            return []
+        
+        # Split into sentences
+        sentences = re.split(r'(?<=[.!?])\s+', text)
+        chunks = []
+        current_chunk = []
+        current_length = 0
+        
+        for sentence in sentences:
+            sentence = sentence.strip()
+            if len(sentence) < 10:
+                continue
+                
+            sentence_length = len(sentence)
+            
+            # Create chunks of ~300 characters
+            if current_length + sentence_length > 300 and current_chunk:
+                chunks.append(' '.join(current_chunk))
+                current_chunk = [sentence]
+                current_length = sentence_length
+            else:
+                current_chunk.append(sentence)
+                current_length += sentence_length
+        
+        if current_chunk:
+            chunks.append(' '.join(current_chunk))
+        
+        # Process each chunk
+        processed_chunks = []
+        for i, chunk in enumerate(chunks):
+            if len(chunk.strip()) < 30:
+                continue
+                
+            chunk_lower = chunk.lower()
+            hvac_score = self._calculate_hvac_relevance(chunk_lower)
+            
+            # Only include chunks with HVAC relevance or decent length
+            if hvac_score > 0.1 or len(chunk) > 100:
+                processed_chunks.append({
+                    'text': chunk,
+                    'hvac_score': hvac_score,
+                    'length': len(chunk),
+                    'chunk_id': i,
+                    'keywords': self._extract_keywords(chunk_lower)
+                })
+        
+        return processed_chunks
+    
+    def _calculate_hvac_relevance(self, text: str) -> float:
+        """Calculate how relevant text is to HVAC topics"""
+        if not text:
+            return 0.0
+        
+        keyword_count = 0
+        for keyword in self.hvac_keywords:
+            if keyword in text:
+                keyword_count += 1
+        
+        word_count = len(text.split())
+        if word_count == 0:
+            return 0.0
+        
+        relevance = keyword_count / (word_count * 0.1 + 1)
+        return min(relevance, 1.0)
+    
+    def _extract_keywords(self, text: str) -> List[str]:
+        """Extract HVAC keywords from text"""
+        return [keyword for keyword in self.hvac_keywords if keyword in text]
+
+# -----------------------------
+# TR CALCULATOR
+# -----------------------------
+class ComprehensiveTRCalculator:
+    def __init__(self):
+        self.PERSON_SENSIBLE = 250  # BTU/hr per person
+        self.PERSON_LATENT = 200    # BTU/hr per person
+        self.LIGHTING_FACTOR = 3.41  # BTU/hr per watt
+        self.EQUIPMENT_FACTOR = 3.41  # BTU/hr per watt
+        self.VENTILATION_FACTOR = 1.08  # BTU/hr per CFM per °F
+        self.default_delta_t = 20  # °F
+        self.default_infiltration = 0.5  # air changes per hour
+        self.safety_factor = 1.2
+    
+    def comprehensive_tr_calculation(self, data: Dict) -> Dict:
+        """Perform comprehensive TR calculation"""
+        # Basic calculations
+        room_volume = data['length'] * data['width'] * data['height']
+        delta_t = data.get('outside_temp', 95) - data.get('inside_temp', 75)
+        
+        total_btu_hr = 0
+        breakdown = {}
+        
+        # Solar gain through windows
+        if 'window_area' in data and 'orientation' in data:
+            orientation = data['orientation'].lower()
+            sun_gain = SUN_GAIN_VALUES.get(orientation, 100)
+            shading_factor = data.get('shading_factor', 0.43)
+            solar_gain = data['window_area'] * sun_gain * shading_factor
+            breakdown['solar_gain'] = solar_gain
+            total_btu_hr += solar_gain
+        
+        # Wall heat gain
+        if 'wall_area' in data and 'wall_u_value' in data:
+            wall_gain = data['wall_area'] * data['wall_u_value'] * delta_t
+            breakdown['wall_gain'] = wall_gain
+            total_btu_hr += wall_gain
+        
+        # Roof heat gain (if provided)
+        if 'roof_area' in data and 'roof_u_value' in data:
+            roof_gain = data['roof_area'] * data['roof_u_value'] * delta_t
+            breakdown['roof_gain'] = roof_gain
+            total_btu_hr += roof_gain
+        
+        # Infiltration
+        infiltration = room_volume * data.get('air_changes_per_hour', self.default_infiltration) * 0.018 * delta_t
+        breakdown['infiltration'] = infiltration
+        total_btu_hr += infiltration
+        
+        # People load
+        if 'num_people' in data:
+            sensible = data['num_people'] * self.PERSON_SENSIBLE
+            latent = data['num_people'] * self.PERSON_LATENT
+            breakdown['people_sensible'] = sensible
+            breakdown['people_latent'] = latent
+            total_btu_hr += (sensible + latent)
+        
+        # Lighting load
+        if 'lighting_watts' in data:
+            lighting = data['lighting_watts'] * self.LIGHTING_FACTOR
+            breakdown['lighting'] = lighting
+            total_btu_hr += lighting
+        
+        # Equipment load
+        if 'equipment_watts' in data:
+            equipment = data['equipment_watts'] * self.EQUIPMENT_FACTOR
+            breakdown['equipment'] = equipment
+            total_btu_hr += equipment
+        
+        # Ventilation load
+        if 'ventilation_cfm' in data:
+            ventilation = data['ventilation_cfm'] * self.VENTILATION_FACTOR * delta_t
+            breakdown['ventilation'] = ventilation
+            total_btu_hr += ventilation
+        
+        # Apply safety factor
+        safety_factor = data.get('safety_factor', self.safety_factor)
+        total_btu_hr *= safety_factor
+        
+        # Convert to TR
+        tr = total_btu_hr / 12000
+        
+        # Additional metrics
+        cooling_capacity_kw = tr * 3.516
+        cfm_per_ton = data.get('ventilation_cfm', 0) / tr if tr > 0 else 0
+        
+        return {
+            'total_tr': round(tr, 2),
+            'total_btu_hr': round(total_btu_hr, 2),
+            'cooling_capacity_kw': round(cooling_capacity_kw, 2),
+            'breakdown': breakdown,
+            'room_volume': round(room_volume, 2),
+            'delta_t': delta_t,
+            'cfm_per_ton': round(cfm_per_ton, 2),
+            'safety_factor_applied': safety_factor
+        }
+
+# -----------------------------
+# RAG SYSTEM
+# -----------------------------
+class AdvancedRetriever:
+    def __init__(self):
+        self.documents = []
+        self.chunks = []
+        self.metadata = []
+        self.embeddings = None
+        self.index = None
+        try:
+            self.model = SentenceTransformer('all-MiniLM-L6-v2')
+        except Exception as e:
+            st.warning(f"Could not load embedding model: {e}")
+            self.model = None
+        self.text_processor = AdvancedTextProcessor()
+        self.is_initialized = False
+    
+    def build_index(self, documents: List[str], doc_names: List[str] = None) -> int:
+        """Build search index from documents"""
+        self.documents = documents
+        self.chunks = []
+        self.metadata = []
+        
+        doc_names = doc_names or [f"Document {i+1}" for i in range(len(documents))]
+        
+        # Process each document
+        for doc_idx, (doc_text, doc_name) in enumerate(zip(documents, doc_names)):
+            if not doc_text or len(doc_text.strip()) < 50:
+                continue
+                
+            processed_chunks = self.text_processor.preprocess_text(doc_text)
+            
+            for chunk_data in processed_chunks:
+                chunk_text = chunk_data['text']
+                
+                if len(chunk_text) < 30:
+                    continue
+                
+                # Check for duplicates
+                is_duplicate = False
+                for existing_chunk in self.chunks:
+                    if chunk_text.lower() == existing_chunk.lower():
+                        is_duplicate = True
+                        break
+                
+                if not is_duplicate:
+                    self.chunks.append(chunk_text)
+                    self.metadata.append({
+                        'doc_idx': doc_idx,
+                        'doc_name': doc_name,
+                        'hvac_score': chunk_data['hvac_score'],
+                        'keywords': chunk_data.get('keywords', [])
+                    })
+        
+        if not self.chunks or not self.model:
+            self.is_initialized = False
+            return 0
+        
+        try:
+            # Create embeddings in batches
+            batch_size = 32
+            embeddings_list = []
+            
+            progress_bar = st.progress(0)
+            for i in range(0, len(self.chunks), batch_size):
+                batch = self.chunks[i:i+batch_size]
+                batch_embeddings = self.model.encode(batch, convert_to_tensor=True)
+                embeddings_list.append(batch_embeddings.cpu().numpy())
+                
+                # Update progress
+                progress = min((i + batch_size) / len(self.chunks), 1.0)
+                progress_bar.progress(progress)
+            
+            if embeddings_list:
+                self.embeddings = np.vstack(embeddings_list)
+                # Normalize embeddings for cosine similarity
+                self.embeddings = self.embeddings / np.linalg.norm(self.embeddings, axis=1, keepdims=True)
+                
+                # Create FAISS index
+                dimension = self.embeddings.shape[1]
+                self.index = faiss.IndexFlatIP(dimension)  # Inner product for cosine similarity
+                self.index.add(self.embeddings.astype(np.float32))
+                
+                self.is_initialized = True
+                progress_bar.empty()
+                return len(self.chunks)
+            
+            progress_bar.empty()
+            return 0
+                
+        except Exception as e:
+            st.error(f"Error building index: {e}")
+            self.is_initialized = False
+            return 0
+    
+    def retrieve(self, query: str, top_k: int = 5, min_similarity: float = 0.1) -> List[Dict]:
+        """Retrieve relevant chunks for a query"""
+        if not self.is_initialized or not self.index or not self.chunks:
+            return []
+        
+        try:
+            # Encode query
+            query_embedding = self.model.encode(query, convert_to_tensor=True).cpu().numpy()
+            query_embedding = query_embedding / np.linalg.norm(query_embedding)
+            
+            if query_embedding.ndim == 1:
+                query_embedding = query_embedding.reshape(1, -1)
+            
+            # Search
+            search_k = min(top_k * 3, len(self.chunks))
+            if search_k == 0:
+                return []
+            
+            similarities = np.dot(self.embeddings, query_embedding.T).flatten()
+            indices = np.argsort(similarities)[::-1][:search_k]
+            
+            results = []
+            query_lower = query.lower()
+            query_words = set(query_lower.split())
+            
+            for idx in indices:
+                similarity = float(similarities[idx])
+                
+                if similarity < min_similarity:
+                    continue
+                
+                chunk = self.chunks[idx]
+                metadata = self.metadata[idx]
+                
+                # Calculate keyword relevance
+                chunk_lower = chunk.lower()
+                keyword_overlap = len(query_words.intersection(set(chunk_lower.split())))
+                keyword_relevance = keyword_overlap / max(len(query_words), 1)
+                
+                # Combined score
+                combined_score = (0.6 * similarity + 0.4 * keyword_relevance)
+                
+                results.append({
+                    'text': chunk,
+                    'similarity': similarity,
+                    'keyword_relevance': keyword_relevance,
+                    'combined_score': combined_score,
+                    'metadata': metadata,
+                    'source': metadata['doc_name']
+                })
+            
+            # Sort by combined score
+            results.sort(key=lambda x: x['combined_score'], reverse=True)
+            
+            # Remove duplicates
+            unique_results = []
+            seen_texts = set()
+            
+            for result in results:
+                text_snippet = result['text'][:100].lower()
+                if text_snippet not in seen_texts:
+                    seen_texts.add(text_snippet)
+                    unique_results.append(result)
+                
+                if len(unique_results) >= top_k:
+                    break
+            
+            return unique_results
+            
+        except Exception as e:
+            st.error(f"Error during retrieval: {e}")
+            return []
+    
+    def get_context_for_generation(self, query: str, top_k: int = 3) -> str:
+        """Get context for answer generation"""
+        results = self.retrieve(query, top_k=top_k * 2, min_similarity=0.05)
+        
+        if not results:
+            return ""
+        
+        context_chunks = []
+        
+        for i, result in enumerate(results[:top_k]):
+            chunk_text = result['text']
+            # Clean and truncate chunk
+            clean_chunk = ' '.join(chunk_text.split())
+            if len(clean_chunk) > 500:
+                clean_chunk = clean_chunk[:497] + "..."
+            
+            source_info = f"[From: {result['source']}]"
+            context_chunks.append(f"{source_info}\n{clean_chunk}")
+        
+        context = "\n\n---\n\n".join(context_chunks)
+        return context
+
+# -----------------------------
+# ENHANCED GENERATOR
+# -----------------------------
+class EnhancedGenerator:
+    def __init__(self):
+        pass
+    
+    def detect_query_type(self, query: str) -> str:
+        """Detect the type of query"""
+        query_lower = query.lower().strip()
+        
+        # Conversational queries
+        conversation_keywords = {
+            'greeting': ['hello', 'hi', 'hey', 'good morning', 'good afternoon', 'greetings'],
+            'help_request': ['help', 'assist', 'support', 'how can you help', 'what can you do'],
+            'thanks': ['thank', 'thanks', 'appreciate'],
+            'how_are_you': ['how are you', 'how do you do'],
+            'goodbye': ['bye', 'goodbye', 'see you', 'farewell'],
+            'calculation': ['calculate', 'compute', 'determine', 'find', 'what is the', 'how much', 'how many'],
+            'explanation': ['what is', 'explain', 'define', 'describe', 'how does', 'what are'],
+            'comparison': ['vs', 'versus', 'compare', 'difference between', 'which is better'],
+            'document': ['upload', 'document', 'file', 'pdf', 'docx', 'analyze']
+        }
+        
+        for query_type, keywords in conversation_keywords.items():
+            if any(keyword in query_lower for keyword in keywords):
+                return query_type
+        
+        return 'general'
+    
+    def generate_conversational_response(self, query_type: str, query: str = "") -> str:
+        """Generate conversational responses"""
+        if query_type == 'greeting':
+            return random.choice(CONVERSATIONAL_RESPONSES['greetings'])
+        
+        elif query_type == 'help_request':
+            return random.choice(CONVERSATIONAL_RESPONSES['help_offers'])
+        
+        elif query_type == 'thanks':
+            responses = [
+                "You're welcome! 😊 Happy to help with your HVAC engineering needs.",
+                "My pleasure! Let me know if you need anything else with HVAC.",
+                "Glad I could help! Feel free to ask more HVAC questions anytime."
+            ]
+            return random.choice(responses)
+        
+        elif query_type == 'how_are_you':
+            return "I'm doing great, thanks for asking! Ready to help with HVAC calculations and engineering questions. How can I assist you today?"
+        
+        elif query_type == 'goodbye':
+            return "Goodbye! 👋 Feel free to return anytime for HVAC engineering assistance. Stay comfortable!"
+        
+        else:
+            return random.choice(CONVERSATIONAL_RESPONSES['help_offers'])
+    
+    def generate_answer(self, query: str, context: str = "", use_knowledge: bool = True) -> str:
+        """Generate answer based on query and context"""
+        query_type = self.detect_query_type(query)
+        
+        # Handle conversational queries
+        if query_type in ['greeting', 'help_request', 'thanks', 'how_are_you', 'goodbye']:
+            return self.generate_conversational_response(query_type, query)
+        
+        # Try to answer from knowledge base
+        if use_knowledge and not context:
+            knowledge_answer = self._generate_from_knowledge(query)
+            if knowledge_answer and "I can provide" not in knowledge_answer:
+                return knowledge_answer
+        
+        # Generate from context if available
+        if context:
+            return self._generate_from_context(query, context)
+        
+        # Fallback to knowledge base
+        return self._generate_from_knowledge(query)
+    
+    def _generate_from_knowledge(self, query: str) -> str:
+        """Generate answer from knowledge base"""
+        query_lower = query.lower()
+        
+        # Direct match in knowledge base
+        for key, data in HVAC_KNOWLEDGE.items():
+            if key in query_lower or any(keyword in query_lower for keyword in data['keywords']):
+                return f"**{query}**\n\n{data['answer']}\n\n*Category: {data['category']}*"
+        
+        # Check FAQ for related questions
+        if query_lower in HVAC_FAQ:
+            category = HVAC_FAQ[query_lower]
+            # Find related knowledge
+            for key, data in HVAC_KNOWLEDGE.items():
+                if data['category'].lower() == category:
+                    return f"**{query}**\n\nRelated information:\n\n{data['answer']}\n\n*Category: {data['category']}*"
+        
+        # If no direct match, provide helpful response
+        return f"""**{query}**
+
+I can provide expert HVAC engineering information on this topic. 
+
+**Based on my HVAC knowledge database:**
+
+For detailed information about '{query}', consider:
+
+**Key Areas to Explore:**
+1. **System Design** - Proper sizing and selection
+2. **Energy Efficiency** - Optimization strategies
+3. **Installation Best Practices** - Industry standards
+4. **Maintenance Guidelines** - Long-term performance
+
+**Next Steps:**
+- Upload specific HVAC documents for detailed analysis
+- Ask about calculations (e.g., "Start TR calculation")
+- Request equipment specifications or comparisons
+- Inquire about code compliance and standards
+
+*💡 Tip: For precise answers, please provide more context or upload relevant documents.*"""
+    
+    def _generate_from_context(self, query: str, context: str) -> str:
+        """Generate answer from context (document content)"""
+        if not context or context.strip() == "":
+            return self._generate_from_knowledge(query)
+        
+        query_lower = query.lower()
+        query_words = set(query_lower.split())
+        
+        # Extract relevant information from context
+        chunks = context.split('---')
+        relevant_sentences = []
+        
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+            
+            chunk_lower = chunk.lower()
+            
+            # Check relevance
+            word_matches = sum(1 for word in query_words if word in chunk_lower)
+            
+            # For "what is" queries, look for definition patterns
+            if ('what is' in query_lower or 'define' in query_lower) and 'is' in chunk_lower:
+                word_matches += 2
+            
+            if word_matches > 0:
+                # Extract source
+                source_match = re.search(r'\[From: ([^\]]+)\]', chunk)
+                source = source_match.group(1) if source_match else "Document"
+                
+                # Extract content (remove source tag)
+                content = re.sub(r'\[From:[^\]]+\]', '', chunk).strip()
+                
+                if content and len(content) > 20:
+                    # Take first few sentences
+                    sentences = re.split(r'[.!?]+', content)
+                    relevant_text = ' '.join(sentences[:2]).strip() + '.'
+                    relevant_sentences.append(f"**{source}:** {relevant_text}")
+        
+        if relevant_sentences:
+            answer = f"**Based on your uploaded documents about '{query}':**\n\n"
+            for i, sentence in enumerate(relevant_sentences[:3]):
+                answer += f"{i+1}. {sentence}\n\n"
+            
+            # Add disclaimer
+            answer += "---\n*This information is extracted from your uploaded documents. For authoritative guidance, consult professional engineering resources.*"
+            
+            return answer
+        else:
+            return f"""**Document Search Results**
+
+I've searched through your uploaded documents but couldn't find specific information about: **"{query}"**
+
+**Suggestions:**
+1. Try rephrasing your question with different keywords
+2. Ask about topics you know are in your documents
+3. Upload more specific HVAC-related documents
+4. Use the main chat for general HVAC knowledge questions
+
+*Remember: I can only answer based on what's actually in your uploaded documents.*"""
+
+# -----------------------------
+# DOCUMENT GENERATOR
+# -----------------------------
+class DocumentOnlyGenerator:
+    def generate_document_answer(self, query: str, context: str) -> str:
+        """Generate answer strictly from document context"""
+        if not context or context.strip() == "":
+            return self._no_content_response(query)
+        
+        query_lower = query.lower()
+        query_words = set(query_lower.split())
+        
+        chunks = context.split('---')
+        relevant_chunks = []
+        
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+            
+            chunk_lower = chunk.lower()
+            
+            # Calculate relevance score
+            keyword_matches = sum(1 for word in query_words if word in chunk_lower)
+            
+            # Boost score for definition patterns
+            if ('what is' in query_lower or 'define' in query_lower) and 'is' in chunk_lower:
+                keyword_matches += 2
+            
+            if keyword_matches > 0:
+                # Clean the chunk
+                clean_chunk = re.sub(r'\[From:[^\]]+\]', '', chunk).strip()
+                if clean_chunk and len(clean_chunk) > 20:
+                    relevant_chunks.append({
+                        'text': clean_chunk,
+                        'score': keyword_matches,
+                        'source': re.search(r'\[From: ([^\]]+)\]', chunk).group(1) if re.search(r'\[From: ([^\]]+)\]', chunk) else "Document"
+                    })
+        
+        if relevant_chunks:
+            # Sort by relevance
+            relevant_chunks.sort(key=lambda x: x['score'], reverse=True)
+            
+            answer = "**📚 Document-Based Answer**\n\n"
+            
+            # For definition queries
+            if 'what is' in query_lower or 'define' in query_lower:
+                answer += "**Definition found in documents:**\n\n"
+                for chunk in relevant_chunks[:2]:
+                    sentences = re.split(r'[.!?]+', chunk['text'])
+                    if sentences:
+                        answer += f"• {sentences[0].strip()}\n"
+            
+            else:
+                answer += "**Relevant information from your documents:**\n\n"
+                for i, chunk in enumerate(relevant_chunks[:3]):
+                    sentences = re.split(r'[.!?]+', chunk['text'])
+                    if sentences:
+                        text = sentences[0].strip()
+                        if len(sentences) > 1 and len(text) < 100:
+                            text += " " + sentences[1].strip()
+                        answer += f"{i+1}. {text}\n\n"
+            
+            # Add sources
+            sources = list(set([chunk['source'] for chunk in relevant_chunks]))
+            if sources:
+                answer += f"**📄 Source Documents:** {', '.join(sources[:3])}"
+            
+            return answer + "\n\n---\n*This answer is based ONLY on your uploaded documents*"
+        else:
+            return self._no_content_response(query)
+    
+    def _no_content_response(self, query: str) -> str:
+        """Response when no relevant content found"""
+        return f"""❌ **Document Search Results**
+
+I searched through your uploaded documents but couldn't find specific information about: **"{query}"**
+
+**Possible reasons:**
+1. The topic might not be covered in your documents
+2. Different terminology might be used
+3. The documents might not be HVAC-specific enough
+
+**Suggestions:**
+1. Try different keywords or phrasing
+2. Ask about topics you know are in your documents
+3. Check if the documents contain HVAC-related content
+4. Upload more specific HVAC documents
+
+*Remember: I can only answer based on what's in your uploaded documents. Use the main chat tab for general HVAC knowledge.*"""
+
+# -----------------------------
+# STRICT HVAC ASSISTANT (UPDATED)
+# -----------------------------
+class StrictHVACAssistant:
+    def __init__(self):
+        self.knowledge_base = HVAC_KNOWLEDGE
+        self.calculator = ComprehensiveTRCalculator()
+        self.text_processor = AdvancedTextProcessor()
+        self.generator = EnhancedGenerator()
+        
+        # Strict HVAC keywords list - expanded
+        self.hvac_keywords_strict = set([
+            # HVAC Systems
+            'hvac', 'heating', 'ventilation', 'air conditioning', 'cooling', 'refrigeration',
+            'vrf', 'vav', 'fcu', 'ahu', 'chiller', 'heat pump', 'package unit', 'split system',
+            'ducted', 'ductless', 'centralized', 'decentralized', 'rooftop', 'rtu',
+            'dx system', 'geothermal', 'radiant', 'underfloor air', 'doas',
+            
+            # Components
+            'compressor', 'condenser', 'evaporator', 'coil', 'cooling tower', 'boiler',
+            'furnace', 'air handler', 'duct', 'ductwork', 'pipe', 'valve', 'damper',
+            'filter', 'thermostat', 'sensor', 'controller', 'actuator', 'fan', 'blower',
+            'pump', 'motor', 'vfd', 'variable frequency drive', 'heat exchanger',
+            'expansion valve', 'refrigerant', 'cooling tower',
+            
+            # Measurements & Calculations
+            'tr', 'ton', 'tonnage', 'btu', 'kw', 'cfm', 'gpm', 'psi', 'pa', 'temperature',
+            'humidity', 'pressure', 'velocity', 'flow rate', 'ach', 'air changes',
+            'heat load', 'cooling load', 'solar gain', 'infiltration', 'ventilation',
+            'sensible heat', 'latent heat', 'total heat', 'pressure drop', 'friction loss',
+            'load calculation', 'sizing', 'capacity', 'efficiency',
+            
+            # Standards & Organizations
+            'ashrae', 'smacna', 'imc', 'nfpa', 'iec', 'leed', 'energy star',
+            'standard', 'code', 'compliance', 'certification',
+            
+            # Design & Engineering
+            'design', 'installation', 'commissioning', 'maintenance', 'troubleshooting',
+            'optimization', 'retrofit', 'upgrade', 'energy audit', 'balancing',
+            
+            # Efficiency & Performance
+            'efficiency', 'seer', 'eer', 'cop', 'energy', 'savings', 'sustainable',
+            'green building', 'indoor air quality', 'iaq', 'thermal comfort',
+            
+            # Equipment Types
+            'window ac', 'split ac', 'central ac', 'mini split', 'cassette',
+            'air cooled', 'water cooled', 'absorption', 'scroll', 'screw', 'centrifugal',
+            
+            # Specific Terms
+            'psychrometrics', 'enthalpy', 'dew point', 'relative humidity',
+            'static pressure', 'velocity pressure', 'total pressure',
+            'free cooling', 'economizer', 'heat recovery', 'vrv',
+            
+            # Building Types
+            'commercial hvac', 'industrial hvac', 'residential hvac',
+            'hospital hvac', 'data center cooling', 'cleanroom',
+            
+            # Professional Terms
+            'mechanical engineer', 'hvac engineer', 'hvac technician',
+            'hvac design', 'hvac installation', 'hvac maintenance'
+        ])
+        
+        # Allowed non-HVAC queries (greetings, help requests, etc.)
+        self.allowed_general_queries = {
+            'greeting': ['hello', 'hi', 'hey', 'greetings', 'good morning', 'good afternoon', 'good evening'],
+            'help_request': ['help', 'assist', 'support', 'what can you do', 'how can you help', 'features'],
+            'thanks': ['thank', 'thanks', 'appreciate'],
+            'goodbye': ['bye', 'goodbye', 'see you', 'farewell'],
+            'who_are_you': ['who are you', 'what are you', 'introduce yourself'],
+            'capabilities': ['what can you do', 'what do you do', 'capabilities', 'functions']
+        }
+    
+    def is_strict_hvac_question(self, query: str) -> Tuple[bool, str]:
+        """
+        Strictly check if query is HVAC-related or allowed general query
+        Returns: (is_hvac_or_allowed, reason)
+        """
+        query_lower = query.lower().strip()
+        
+        # Check for empty or very short queries
+        if len(query_lower) < 2:
+            return False, "Query too short"
+        
+        # First, check if it's an allowed general query
+        for query_type, keywords in self.allowed_general_queries.items():
+            if any(keyword in query_lower for keyword in keywords):
+                return True, f"Allowed general query: {query_type}"
+        
+        # Check for calculation-related queries
+        calculation_keywords = ['calculate', 'compute', 'determine', 'find', 'how to calculate', 
+                              'formula for', 'equation for', 'sizing', 'load calculation',
+                              'how much', 'how many']
+        if any(keyword in query_lower for keyword in calculation_keywords):
+            # Check if calculation is HVAC-related
+            if any(hvac_word in query_lower for hvac_word in self.hvac_keywords_strict):
+                return True, "HVAC calculation query"
+            return False, "Non-HVAC calculation query"
+        
+        # Check for definition/explanation queries
+        definition_patterns = ['what is', 'what are', 'define', 'explain', 'describe', 
+                              'how does', 'how do', 'what does', 'meaning of', 'tell me about']
+        if any(pattern in query_lower for pattern in definition_patterns):
+            # Check if the term being defined is HVAC-related
+            if any(hvac_word in query_lower for hvac_word in self.hvac_keywords_strict):
+                return True, "HVAC definition query"
+        
+        # Check for comparison queries
+        comparison_keywords = ['vs', 'versus', 'compare', 'difference between', 'which is better',
+                              'pros and cons', 'advantages disadvantages']
+        if any(keyword in query_lower for keyword in comparison_keywords):
+            if any(hvac_word in query_lower for hvac_word in self.hvac_keywords_strict):
+                return True, "HVAC comparison query"
+        
+        # Check for "how to" queries
+        if 'how to' in query_lower:
+            if any(hvac_word in query_lower for hvac_word in self.hvac_keywords_strict):
+                return True, "HVAC how-to query"
+        
+        # Direct HVAC keyword check
+        for keyword in self.hvac_keywords_strict:
+            if keyword in query_lower:
+                return True, f"Contains HVAC keyword: {keyword}"
+        
+        # Check for common HVAC abbreviations/terms
+        hvac_abbreviations = ['hvac', 'vav', 'vrf', 'ahu', 'fcu', 'rtu', 'dx', 'doas', 'erv', 'hru', 'hvac-r']
+        for abbr in hvac_abbreviations:
+            if abbr in query_lower:
+                return True, f"Contains HVAC abbreviation: {abbr}"
+        
+        # If no HVAC content detected
+        return False, "No HVAC content detected"
+    
+    def get_best_knowledge_match(self, query: str) -> Tuple[Optional[str], float]:
+        """Find best matching knowledge base entry"""
+        query_lower = query.lower().strip()
+        
+        # Direct match
+        if query_lower in self.knowledge_base:
+            return query_lower, 1.0
+        
+        best_match = None
+        best_score = 0.0
+        
+        for key, data in self.knowledge_base.items():
+            # Calculate similarity
+            similarity = SequenceMatcher(None, query_lower, key).ratio()
+            
+            # Calculate keyword overlap
+            query_words = set(query_lower.split())
+            key_words = set(data.get('keywords', []))
+            keyword_overlap = len(query_words.intersection(key_words))
+            keyword_score = keyword_overlap / max(len(query_words), 1)
+            
+            # Combined score
+            score = (similarity * 0.6) + (keyword_score * 0.4)
+            
+            if score > best_score:
+                best_score = score
+                best_match = key
+        
+        return best_match, best_score
+    
+    def get_hvac_specific_response(self, query: str) -> str:
+        """
+        Get response specifically for HVAC queries
+        """
+        query_lower = query.lower().strip()
+        
+        # First, check knowledge base
+        best_match, score = self.get_best_knowledge_match(query)
+        if best_match and score > 0.3:
+            kb_data = HVAC_KNOWLEDGE[best_match]
+            return f"**{query}**\n\n{kb_data['answer']}\n\n*Category: {kb_data['category']}*"
+        
+        # Check FAQ
+        if query_lower in HVAC_FAQ:
+            category = HVAC_FAQ[query_lower]
+            # Find related knowledge
+            for key, data in HVAC_KNOWLEDGE.items():
+                if data['category'].lower() == category:
+                    return f"**{query}**\n\nRelated information:\n\n{data['answer']}\n\n*Category: {data['category']}*"
+        
+        # For HVAC queries without specific knowledge
+        return self._generate_hvac_help_response(query)
+    
+    def _generate_hvac_help_response(self, query: str) -> str:
+        """Generate helpful response for HVAC queries without specific knowledge"""
+        return f"""**🔧 HVAC Engineering Query: {query}**
+
+I'm your HVAC Engineering Assistant, and I specialize exclusively in mechanical engineering topics related to:
+
+**🎯 Core HVAC Topics I Cover:**
+1. **HVAC Systems & Equipment** - Chillers, AHUs, VRF, VAV, FCUs, Boilers
+2. **Calculations & Design** - TR/tonnage, cooling loads, duct sizing, CFM calculations
+3. **Energy Efficiency** - System optimization, retrofits, energy savings
+4. **Standards & Codes** - ASHRAE, SMACNA, building codes
+5. **Installation & Maintenance** - Best practices, troubleshooting, preventive maintenance
+
+**📋 For your query about "{query}", here are related topics I can help with:**
+
+**If you're asking about:**
+- **System Design:** Try "How to design HVAC system" or "HVAC design calculations"
+- **Equipment Selection:** Try "VRF vs VAV comparison" or "How to select chiller"
+- **Calculations:** Try "How to calculate cooling load" or "Duct sizing calculation"
+- **Efficiency:** Try "How to improve HVAC efficiency" or "Energy saving tips"
+- **Standards:** Try "What is ASHRAE" or "HVAC code requirements"
+
+**💡 Quick Suggestions:**
+• Start with "Start TR calculation" for cooling load analysis
+• Ask "What is [HVAC term]?" for definitions
+• Use "How to calculate [parameter]" for specific calculations
+• Try "Compare [system A] vs [system B]" for comparisons
+
+**📚 Need More Specific Help?**
+1. Use the **TR Calculation** tab for detailed load calculations
+2. Upload documents in **Document Q&A** for file-specific questions
+3. Try rephrasing with specific HVAC terminology
+4. Ask about your particular application (commercial, residential, industrial)
+
+*Note: I specialize exclusively in HVAC and mechanical engineering topics.*"""
+    
+    def get_non_hvac_response(self, query: str) -> str:
+        """
+        Response for non-HVAC queries
+        """
+        query_lower = query.lower().strip()
+        
+        # Check if it's a greeting or basic interaction
+        for query_type, keywords in self.allowed_general_queries.items():
+            if any(keyword in query_lower for keyword in keywords):
+                if query_type == 'greeting':
+                    return random.choice(CONVERSATIONAL_RESPONSES['greetings'])
+                elif query_type == 'help_request':
+                    return random.choice(CONVERSATIONAL_RESPONSES['help_offers'])
+                elif query_type == 'thanks':
+                    return "You're welcome! 😊 Happy to help with your HVAC engineering needs."
+                elif query_type == 'goodbye':
+                    return "Goodbye! 👋 Feel free to return anytime for HVAC engineering assistance."
+                elif query_type in ['who_are_you', 'capabilities']:
+                    return create_welcome_message()
+        
+        # For truly non-HVAC queries
+        return self._generate_out_of_scope_response(query)
+    
+    def _generate_out_of_scope_response(self, query: str) -> str:
+        """Generate response for queries outside HVAC scope"""
+        return f"""**🔧 HVAC Engineering Focus**
+
+<div class="out-of-scope-warning">
+<h4 class="out-of-scope-title">🎯 Specialized Assistant</h4>
+<p>I notice your query <strong>"{query}"</strong> appears to be outside my specialized area of expertise.</p>
+</div>
+
+**My Specialization:**
+I'm a dedicated **HVAC Engineering Assistant** focused exclusively on:
+• Heating, Ventilation, and Air Conditioning systems
+• Mechanical engineering calculations and design
+• Energy efficiency and sustainability in building systems
+• HVAC equipment selection and sizing
+• Industry standards and codes (ASHRAE, SMACNA, etc.)
+
+**🔍 For HVAC-related questions, try:**
+1. **"Start TR calculation"** - For cooling load analysis
+2. **"What is VRF system?"** - For system explanations
+3. **"How to calculate duct size?"** - For design calculations
+4. **"Compare chiller types"** - For equipment selection
+5. **"HVAC energy saving tips"** - For efficiency improvements
+
+**📚 Available Tools:**
+• **TR Calculation Tool** - Detailed cooling load analysis
+• **Document Q&A** - Analyze your HVAC documents
+• **Expert Knowledge Base** - Comprehensive HVAC information
+
+**💡 Example HVAC Questions I Can Help With:**
+• "What is the difference between VRF and VAV systems?"
+• "How do I calculate the cooling load for a 2000 sq.ft office?"
+• "What are ASHRAE ventilation requirements?"
+• "How to improve chiller efficiency?"
+• "What size duct do I need for 1000 CFM?"
+
+*For topics outside HVAC engineering, you may need to consult a specialist in that particular field.*"""
+
+# -----------------------------
+# FILE PROCESSING
+# -----------------------------
+def process_uploaded_file(uploaded_file) -> str:
+    """Process uploaded file and extract text"""
+    try:
+        if uploaded_file.type == "application/pdf":
+            reader = PdfReader(uploaded_file)
+            text = ""
+            for page in reader.pages:
+                page_text = page.extract_text()
+                if page_text:
+                    text += page_text + "\n"
+            return text.strip()
+        
+        elif uploaded_file.type == "text/plain":
+            raw_data = uploaded_file.getvalue()
+            try:
+                detected_encoding = chardet.detect(raw_data)['encoding']
+                if detected_encoding:
+                    return raw_data.decode(detected_encoding, errors="replace")
+                else:
+                    return raw_data.decode('utf-8', errors="replace")
+            except:
+                return raw_data.decode('utf-8', errors="replace")
+        
+        elif uploaded_file.type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+            doc = Document(uploaded_file)
+            return "\n".join([para.text for para in doc.paragraphs if para.text.strip()])
+        
+        elif uploaded_file.type in ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel"]:
+            try:
+                df = pd.read_excel(uploaded_file)
+                return df.to_string(index=False)
+            except Exception as e:
+                return f"Excel file processed. Error details: {str(e)}"
+        
+        elif uploaded_file.type == "application/json":
+            try:
+                import json
+                data = json.loads(uploaded_file.getvalue().decode('utf-8'))
+                return json.dumps(data, indent=2)
+            except:
+                return "JSON file content"
+        
+        else:
+            return f"Unsupported file type: {uploaded_file.type}"
+    
+    except Exception as e:
+        return f"Error processing file {uploaded_file.name}: {str(e)}"
+
+# -----------------------------
+# SIMPLIFIED TR CALCULATION TAB
+# -----------------------------
+def tr_calculation_tab():
+    """Simplified TR Calculation Tool - Quick & Practical"""
+    st.title("🧊 TR Calculation Tool")
+    st.markdown("---")
+    
+    # Initialize session state
+    if 'tr_results' not in st.session_state:
+        st.session_state.tr_results = None
+    
+    # Create two main columns: Inputs on left, Results on right
+    col_input, col_results = st.columns([2, 1])
+    
+    with col_input:
+        st.markdown("### 📝 Quick Inputs")
+        
+        # Space Type Selection (affects defaults)
+        st.markdown("#### 🏢 Space Type")
+        space_type = st.selectbox(
+            "Select Space Type",
+            ["Office", "Conference Room", "Server Room", "Retail", "Hotel Room", "Restaurant", "Classroom", "Custom"],
+            help="Auto-sets sensible values based on space type"
+        )
+        
+        # Room Dimensions
+        st.markdown("---")
+        st.markdown("#### 📏 Room Dimensions")
+        dim_col1, dim_col2, dim_col3 = st.columns(3)
+        with dim_col1:
+            length = st.number_input("Length (ft)", min_value=1.0, value=20.0, step=1.0, key="length")
+        with dim_col2:
+            width = st.number_input("Width (ft)", min_value=1.0, value=15.0, step=1.0, key="width")
+        with dim_col3:
+            height = st.number_input("Height (ft)", min_value=8.0, value=10.0, step=0.5, key="height")
+        
+        # Auto-calculate area and volume
+        area = length * width
+        volume = area * height
+        
+        st.info(f"**Area:** {area:.0f} ft² | **Volume:** {volume:.0f} ft³")
+        
+        # Design Conditions
+        st.markdown("---")
+        st.markdown("#### 🌡️ Design Conditions")
+        cond_col1, cond_col2 = st.columns(2)
+        with cond_col1:
+            outdoor_temp = st.number_input("Outdoor Temp (°F)", min_value=50.0, max_value=120.0, value=95.0, step=1.0, key="outdoor_temp")
+        with cond_col2:
+            indoor_temp = st.number_input("Indoor Temp (°F)", min_value=60.0, max_value=85.0, value=75.0, step=1.0, key="indoor_temp")
+        
+        temp_diff = outdoor_temp - indoor_temp
+        st.metric("Temperature Difference (ΔT)", f"{temp_diff:.1f}°F")
+        
+        # Occupancy (based on space type)
+        st.markdown("---")
+        st.markdown("#### 👥 Occupancy")
+        
+        # Set default people based on space type
+        default_people = {
+            "Office": int(area / 100),
+            "Conference Room": int(area / 20),
+            "Server Room": 1,
+            "Retail": int(area / 50),
+            "Hotel Room": 2,
+            "Restaurant": int(area / 15),
+            "Classroom": int(area / 20),
+            "Custom": 10
+        }
+        
+        people = st.number_input(
+            "Number of People", 
+            min_value=0, 
+            value=default_people.get(space_type, 10), 
+            step=1,
+            key="people"
+        )
+        
+        # Internal Loads
+        st.markdown("---")
+        st.markdown("#### ⚡ Internal Loads")
+        
+        # Set defaults based on space type
+        default_loads = {
+             "Office": {"lighting": 2.0, "equipment": 4.0, "other": 1.0},
+             "Conference Room": {"lighting": 3.0, "equipment": 2.0, "other": 0.5},
+             "Server Room": {"lighting": 2.0, "equipment": 20.0, "other": 5.0},
+             "Retail": {"lighting": 4.0, "equipment": 1.0, "other": 0.5},
+             "Hotel Room": {"lighting": 1.5, "equipment": 1.0, "other": 0.5},
+             "Restaurant": {"lighting": 3.0, "equipment": 5.0, "other": 2.0},
+             "Classroom": {"lighting": 3.0, "equipment": 2.0, "other": 0.5},
+             "Custom": {"lighting": 2.0, "equipment": 4.0, "other": 1.0}
+        }
+        
+        load_defaults = default_loads.get(space_type, {"lighting": 2, "equipment": 4, "other": 1})
+        
+        load_col1, load_col2, load_col3 = st.columns(3)
+        with load_col1:
+            lighting_watts = st.number_input(
+                "Lighting (W/ft²)", 
+                min_value=0.0, 
+                value=load_defaults["lighting"], 
+                step=0.5,
+                help="Typical: 2-4 W/ft²",
+                key="lighting"
+            )
+        with load_col2:
+            equipment_watts = st.number_input(
+                "Equipment (W/ft²)", 
+                min_value=0.0, 
+                value=load_defaults["equipment"], 
+                step=0.5,
+                help="Typical: 1-20 W/ft²",
+                key="equipment"
+            )
+        with load_col3:
+            other_loads = st.number_input(
+                "Other (W/ft²)", 
+                min_value=0.0, 
+                value=load_defaults["other"], 
+                step=0.5,
+                help="Miscellaneous loads",
+                key="other_loads"
+            )
+        
+        # Calculate total watts
+        total_watts = (lighting_watts + equipment_watts + other_loads) * area
+        st.metric("Total Internal Load", f"{total_watts:,.0f} W")
+        
+        # Ventilation & Infiltration
+        st.markdown("---")
+        st.markdown("#### 💨 Air Requirements")
+        
+        # Set default ACH based on space type
+        default_ach = {
+            "Office": 6,
+            "Conference Room": 8,
+            "Server Room": 12,
+            "Retail": 6,
+            "Hotel Room": 4,
+            "Restaurant": 10,
+            "Classroom": 8,
+            "Custom": 6
+        }
+        
+        vent_col1, vent_col2 = st.columns(2)
+        with vent_col1:
+            ach = st.number_input(
+                "Air Changes per Hour", 
+                min_value=0.0, 
+                max_value=20.0, 
+                value=float(default_ach.get(space_type, 6)),
+                step=0.5,
+                help="Typical: 4-12 ACH",
+                key="ach"
+            )
+        with vent_col2:
+            outside_air = st.number_input(
+                "Outside Air %", 
+                min_value=0, 
+                max_value=100, 
+                value=20, 
+                step=5,
+                help="Percentage of fresh air",
+                key="outside_air"
+            )
+        
+        # Calculate CFM
+        total_cfm = (volume * ach) / 60
+        fresh_air_cfm = total_cfm * (outside_air / 100)
+        
+        st.metric("Total Airflow", f"{total_cfm:.0f} CFM")
+        st.metric("Fresh Air", f"{fresh_air_cfm:.0f} CFM")
+        
+        # Safety Factors
+        st.markdown("---")
+        st.markdown("#### ⚡ Safety Factors")
+        
+        safety_col1, safety_col2 = st.columns(2)
+        with safety_col1:
+            safety_factor = st.slider(
+                "Total Safety Factor", 
+                1.0, 1.5, 1.15, 0.05,
+                help="Adds margin for uncertainty",
+                key="safety"
+            )
+        with safety_col2:
+            duct_loss = st.slider(
+                "Duct Loss Factor", 
+                1.0, 1.3, 1.1, 0.05,
+                help="Accounts for duct heat gain",
+                key="duct_loss"
+            )
+        
+        # Auto-calculate on any change
+        if st.button("🚀 Calculate TR", type="primary", use_container_width=True):
+            with st.spinner("Calculating..."):
+                results = calculate_tr_simple(
+                    area=area,
+                    volume=volume,
+                    temp_diff=temp_diff,
+                    people=people,
+                    lighting_watts=lighting_watts * area,
+                    equipment_watts=equipment_watts * area,
+                    other_watts=other_loads * area,
+                    ach=ach,
+                    outside_air_percent=outside_air,
+                    safety_factor=safety_factor,
+                    duct_loss=duct_loss,
+                    space_type=space_type
+                )
+                
+                st.session_state.tr_results = results
+                st.success(f"✅ Calculated: {results['total_tr']:.2f} TR")
+    
+    with col_results:
+        st.markdown("### 📊 Results")
+        
+        if st.session_state.tr_results:
+            results = st.session_state.tr_results
+            
+            # Main TR Result
+            st.markdown("#### Total Cooling Load")
+            tr_value = results['total_tr']
+            if tr_value < 0.5:
+                color = "#FF6B6B"  # Red for very small
+            elif tr_value < 5:
+                color = "#FFA726"  # Orange for small
+            elif tr_value < 20:
+                color = "#4CAF50"  # Green for medium
+            else:
+                color = "#2196F3"  # Blue for large
+            
+            st.markdown(f"<h1 style='color: {color}; text-align: center; font-size: 3em;'>{tr_value:.2f} TR</h1>", unsafe_allow_html=True)
+            
+            # Recommended system size
+            recommended_tr = math.ceil(tr_value)
+            st.markdown(f"**Recommended System:** **{recommended_tr} TR**")
+            
+            st.markdown("---")
+            
+            # Load Breakdown
+            st.markdown("#### 🔍 Load Breakdown")
+            
+            # Sensible Loads
+            st.markdown("**Sensible Heat Sources:**")
+            sensible_data = [
+                ("🏢 Envelope", results['breakdown']['sensible']['envelope']),
+                ("👥 People", results['breakdown']['sensible']['people']),
+                ("💡 Lighting", results['breakdown']['sensible']['lighting']),
+                ("⚡ Equipment", results['breakdown']['sensible']['equipment']),
+                ("💨 Ventilation", results['breakdown']['sensible']['ventilation']),
+                ("🌬️ Infiltration", results['breakdown']['sensible']['infiltration'])
+            ]
+            
+            for label, value in sensible_data:
+                if value > 0:
+                    col1, col2 = st.columns([3, 1])
+                    col1.markdown(f"• {label}")
+                    col2.markdown(f"**{value:,.0f}** BTU/hr")
+            
+            # Latent Loads
+            st.markdown("**Latent Heat Sources:**")
+            latent_data = [
+                ("👥 People", results['breakdown']['latent']['people']),
+                ("💨 Ventilation", results['breakdown']['latent']['ventilation']),
+                ("🌬️ Infiltration", results['breakdown']['latent']['infiltration'])
+            ]
+            
+            for label, value in latent_data:
+                if value > 0:
+                    col1, col2 = st.columns([3, 1])
+                    col1.markdown(f"• {label}")
+                    col2.markdown(f"**{value:,.0f}** BTU/hr")
+            
+            st.markdown("---")
+            
+            # Performance Metrics
+            st.markdown("#### 📈 Performance Metrics")
+            
+            metrics_col1, metrics_col2 = st.columns(2)
+            with metrics_col1:
+                st.metric("Total Heat", f"{results['total_btu']:,.0f} BTU/hr")
+                st.metric("Sensible Ratio", f"{results['sensible_ratio']:.1%}")
+                st.metric("Air Changes", f"{results['actual_ach']:.1f}/hr")
+            
+            with metrics_col2:
+                st.metric("Airflow Required", f"{results['airflow_cfm']:,.0f} CFM")
+                st.metric("Area per TR", f"{results['area_per_tr']:.0f} ft²/TR")
+                st.metric("CFM per TR", f"{results['cfm_per_tr']:.0f}")
+            
+            st.markdown("---")
+            
+            # Quick Recommendations
+            st.markdown("#### 💡 Quick Recommendations")
+            
+            # System type suggestion
+            if tr_value < 2:
+                system_type = "Mini-split or Window AC"
+            elif tr_value < 10:
+                system_type = "Split System or PTAC"
+            elif tr_value < 50:
+                system_type = "Rooftop Unit or VRF"
+            else:
+                system_type = "Chiller System"
+            
+            st.markdown(f"""
+            **For {space_type}:**
+            
+            • **System Type:** {system_type}
+            • **Capacity:** {recommended_tr} TR
+            • **Airflow:** {results['airflow_cfm']:,.0f} CFM
+            • **Duct Size:** ~{calculate_duct_size(results['airflow_cfm'])}
+            """)
+            
+            # Export button
+            if st.button("📋 Copy Results", use_container_width=True):
+                summary = create_quick_summary(results, space_type, area, people)
+                st.code(summary, language="text")
+                st.success("Results copied to clipboard!")
+        
+        else:
+            # Show placeholder with instructions
+            st.markdown("""
+            <div style='text-align: center; padding: 2rem; color: #666;'>
+            <h3 style='color: #00D4AA;'>⚡ Quick TR Calculator</h3>
+            <p>Fill in the inputs on the left and click <strong>Calculate TR</strong></p>
+            <p style='font-size: 0.9em; color: #888;'>
+            <br>Typical values:
+            <br>• Offices: 100-150 ft²/TR
+            <br>• Server Rooms: 50-100 ft²/TR
+            <br>• Restaurants: 80-120 ft²/TR
+            </p>
+            </div>
+            """, unsafe_allow_html=True)
+    
+    # Additional information section
+    with st.expander("📖 How It's Calculated"):
+        st.markdown("""
+        ### Calculation Methodology
+        
+        **1. Envelope Load:**
+        ```
+        Q_envelope = Wall Area × U × ΔT + Window Area × U × ΔT
+        • U_wall = 0.36 BTU/hr·ft²·°F (Standard brick)
+        • U_window = 1.13 BTU/hr·ft²·°F (Single glass)
+        ```
+        
+        **2. People Load:**
+        ```
+        Q_people_sensible = People × 250 BTU/hr
+        Q_people_latent = People × 200 BTU/hr
+        ```
+        
+        **3. Internal Loads:**
+        ```
+        Q_internal = Watts × 3.412 BTU/hr
+        ```
+        
+        **4. Ventilation Load:**
+        ```
+        CFM = (Volume × ACH) / 60
+        Q_vent_sensible = Fresh Air CFM × ΔT × 1.08
+        Q_vent_latent = Fresh Air CFM × 30 × 0.68
+        ```
+        
+        **5. Infiltration (Standard):**
+        ```
+        Infiltration CFM = (Volume × 0.5) / 60
+        ```
+        
+        **6. Total TR:**
+        ```
+        Total BTU/hr = Sum of all loads × Safety Factors
+        TR = Total BTU/hr ÷ 12,000
+        ```
+        """)
+
+def calculate_tr_simple(area, volume, temp_diff, people, lighting_watts, equipment_watts, 
+                       other_watts, ach, outside_air_percent, safety_factor, duct_loss, space_type):
+    """Simple TR calculation with smart defaults"""
+    
+    # 1. Envelope Heat Gain (Simplified)
+    # Assume 40% of walls are windows for most spaces
+    wall_area = area * 4  # Perimeter walls
+    if space_type in ["Server Room", "Retail"]:
+        window_percentage = 0.2  # Less windows
+    elif space_type in ["Office", "Hotel Room"]:
+        window_percentage = 0.4  # Moderate windows
+    else:
+        window_percentage = 0.3  # Average
+    
+    window_area = wall_area * window_percentage
+    opaque_wall_area = wall_area * (1 - window_percentage)
+    
+    # U-values (BTU/hr·ft²·°F)
+    u_wall = 0.36  # Standard brick
+    u_window = 1.13  # Single clear glass
+    
+    wall_heat = opaque_wall_area * u_wall * temp_diff
+    window_heat = window_area * u_window * temp_diff
+    envelope_sensible = wall_heat + window_heat
+    
+    # 2. Occupancy Heat
+    sensible_per_person = 250  # BTU/hr per person (office work)
+    latent_per_person = 200    # BTU/hr per person
+    
+    # Adjust for space type
+    if space_type == "Restaurant":
+        sensible_per_person = 300
+        latent_per_person = 250
+    elif space_type == "Server Room":
+        sensible_per_person = 100  # Few people in server rooms
+        latent_per_person = 80
+    elif space_type == "Classroom":
+        sensible_per_person = 275
+        latent_per_person = 225
+    
+    people_sensible = people * sensible_per_person
+    people_latent = people * latent_per_person
+    
+    # 3. Internal Loads
+    lighting_btu = lighting_watts * 3.412
+    equipment_btu = (equipment_watts + other_watts) * 3.412
+    
+    # 4. Ventilation Load
+    total_cfm = (volume * ach) / 60
+    fresh_air_cfm = total_cfm * (outside_air_percent / 100)
+    
+    # Sensible ventilation load
+    vent_sensible = fresh_air_cfm * temp_diff * 1.08
+    
+    # Latent ventilation load (30 grains difference standard)
+    vent_latent = fresh_air_cfm * 30 * 0.68
+    
+    # 5. Infiltration (Standard 0.5 ACH)
+    infiltration_cfm = (volume * 0.5) / 60
+    infiltration_sensible = infiltration_cfm * temp_diff * 1.08
+    infiltration_latent = infiltration_cfm * 30 * 0.68
+    
+    # 6. Total Calculations
+    total_sensible = (
+        envelope_sensible +
+        people_sensible +
+        lighting_btu +
+        equipment_btu +
+        vent_sensible +
+        infiltration_sensible
+    )
+    
+    total_latent = (
+        people_latent +
+        vent_latent +
+        infiltration_latent
+    )
+    
+    # 7. Apply Safety Factors
+    total_btu = (total_sensible + total_latent) * safety_factor * duct_loss
+    total_tr = total_btu / 12000
+    
+    # 8. Performance Metrics
+    sensible_ratio = total_sensible / (total_sensible + total_latent) if (total_sensible + total_latent) > 0 else 0
+    
+    # Required airflow (based on sensible heat and 20°F ΔT across coil)
+    temp_rise = 20  # Standard coil ΔT
+    airflow_cfm = total_sensible / (1.08 * temp_rise)
+    actual_ach = (airflow_cfm * 60) / volume
+    area_per_tr = area / total_tr if total_tr > 0 else 0
+    cfm_per_tr = airflow_cfm / total_tr if total_tr > 0 else 0
+    
+    return {
+        'total_tr': total_tr,
+        'total_btu': total_btu,
+        'total_sensible': total_sensible,
+        'total_latent': total_latent,
+        'sensible_ratio': sensible_ratio,
+        'airflow_cfm': airflow_cfm,
+        'actual_ach': actual_ach,
+        'area_per_tr': area_per_tr,
+        'cfm_per_tr': cfm_per_tr,
+        
+        'breakdown': {
+            'sensible': {
+                'envelope': envelope_sensible,
+                'people': people_sensible,
+                'lighting': lighting_btu,
+                'equipment': equipment_btu,
+                'ventilation': vent_sensible,
+                'infiltration': infiltration_sensible
+            },
+            'latent': {
+                'people': people_latent,
+                'ventilation': vent_latent,
+                'infiltration': infiltration_latent
+            }
+        }
+    }
+
+def calculate_duct_size(cfm):
+    """Estimate duct size based on airflow"""
+    if cfm < 100:
+        return "8×8 inch"
+    elif cfm < 300:
+        return "12×12 inch"
+    elif cfm < 600:
+        return "18×18 inch"
+    elif cfm < 1200:
+        return "24×24 inch"
+    else:
+        return "Custom sizing needed"
+
+def create_quick_summary(results, space_type, area, people):
+    """Create a concise results summary"""
+    summary = f"""
+    TR CALCULATION SUMMARY - {space_type.upper()}
+    ============================================
+    
+    SPACE DETAILS:
+    • Area: {area:.0f} ft²
+    • People: {people}
+    • Space Type: {space_type}
+    
+    RESULTS:
+    • Total Cooling Load: {results['total_tr']:.2f} TR
+    • Recommended System: {math.ceil(results['total_tr'])} TR
+    • Total Heat: {results['total_btu']:,.0f} BTU/hr
+    • Sensible: {results['total_sensible']:,.0f} BTU/hr ({results['sensible_ratio']:.1%})
+    • Latent: {results['total_latent']:,.0f} BTU/hr
+    
+    SYSTEM REQUIREMENTS:
+    • Airflow: {results['airflow_cfm']:,.0f} CFM
+    • Air Changes: {results['actual_ach']:.1f}/hr
+    • Area per TR: {results['area_per_tr']:.0f} ft²/TR
+    • CFM per TR: {results['cfm_per_tr']:.1f}
+    
+    QUICK RECOMMENDATIONS:
+    1. Install {math.ceil(results['total_tr'])} TR cooling system
+    2. Provide {results['airflow_cfm']:,.0f} CFM airflow
+    3. Use appropriate filtration (MERV 8-13)
+    4. Consider {results['actual_ach']:.1f} air changes per hour
+    
+    ============================================
+    Calculated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}
+    """
+    return summary
+
+# -----------------------------
+# DOCUMENT Q&A PAGE FUNCTION
+# -----------------------------
+def document_qa_page():
+    """Document-only Q&A page"""
+    st.title("📚 Document Q&A")
+    st.markdown("---")
+    
+    # Check if documents are uploaded
+    if not st.session_state.documents['processed']:
+        st.warning("⚠️ No documents uploaded yet!")
+        st.info("Please upload documents using the sidebar uploader first, then return here for document-only Q&A.")
+        
+        # Quick upload in this page
+        with st.expander("📤 Quick Upload (optional)", expanded=False):
+            quick_files = st.file_uploader(
+                "Upload HVAC documents for Q&A",
+                type=["pdf", "docx", "txt", "xlsx"],
+                accept_multiple_files=True,
+                key="doc_qa_uploader"
+            )
+            
+            if quick_files and st.button("Process Quick Upload", type="primary"):
+                new_docs = []
+                new_names = []
+                
+                for f in quick_files:
+                    if f.name not in st.session_state.documents['names']:
+                        try:
+                            with st.spinner(f"Processing {f.name}..."):
+                                doc_text = process_uploaded_file(f)
+                                if doc_text and len(doc_text.strip()) > 50:
+                                    new_docs.append(doc_text)
+                                    new_names.append(f.name)
+                        except Exception as e:
+                            st.error(f"❌ Error with {f.name}: {e}")
+                
+                if new_docs:
+                    st.session_state.documents['texts'].extend(new_docs)
+                    st.session_state.documents['names'].extend(new_names)
+                    
+                    with st.spinner("Building document index..."):
+                        num_chunks = st.session_state.retriever.build_index(
+                            st.session_state.documents['texts'],
+                            st.session_state.documents['names']
+                        )
+                    
+                    st.session_state.documents['processed'] = True
+                    st.success(f"✅ {len(new_docs)} document(s) uploaded and indexed ({num_chunks} chunks)")
+                    st.rerun()
+        
+        return
+    
+    # Document info section
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        docs_count = len(st.session_state.documents['texts'])
+        st.metric("📄 Documents", docs_count)
+    with col2:
+        chunks_count = len(st.session_state.retriever.chunks) if hasattr(st.session_state.retriever, 'chunks') else 0
+        st.metric("🔤 Text Chunks", chunks_count)
+    with col3:
+        st.metric("📊 Status", "✅ Ready")
+    
+    st.markdown("---")
+    
+    # Document list
+    with st.expander("📋 Uploaded Documents", expanded=False):
+        for i, doc_name in enumerate(st.session_state.documents['names']):
+            col1, col2 = st.columns([3, 1])
+            with col1:
+                st.write(f"**{i+1}. {doc_name}**")
+            with col2:
+                if st.button("Remove", key=f"remove_{i}", type="secondary"):
+                    st.session_state.documents['texts'].pop(i)
+                    st.session_state.documents['names'].pop(i)
+                    st.rerun()
+    
+    # Initialize document generator
+    if 'doc_generator' not in st.session_state:
+        st.session_state.doc_generator = DocumentOnlyGenerator()
+    
+    # Initialize chat history
+    if 'doc_chat_history' not in st.session_state:
+        st.session_state.doc_chat_history = [
+            {
+                "role": "assistant", 
+                "content": """
+📚 **Welcome to Document Q&A Mode**
+
+I'll answer questions using **ONLY** information from your uploaded documents.
+
+**How this works:**
+1. I search through your uploaded documents
+2. Find relevant passages
+3. Provide answers based ONLY on document content
+
+**Example HVAC questions:**
+- "What HVAC systems are mentioned?"
+- "Explain the chiller specifications"
+- "What maintenance procedures are recommended?"
+- "Summarize the design guidelines"
+
+**Important:** I cannot access external knowledge here - only your uploaded documents!
+
+Ask me anything about your HVAC documents!"""
+            }
+        ]
+    
+    # Q&A Section
+    st.markdown("### 💬 Document Analysis")
+    
+    # Information box
+    with st.container():
+        st.info("""
+        💡 **Document-Only Mode Active**  
+        • Answers are based **ONLY** on your uploaded documents  
+        • No external knowledge or assumptions  
+        • Best for specific technical queries about your HVAC documents
+        """)
+    
+    # Display chat history
+    st.markdown("#### 📝 Conversation")
+    for chat in st.session_state.doc_chat_history:
+        if chat['role'] == 'user':
+            with st.chat_message("user"):
+                st.write(chat['content'])
+        else:
+            with st.chat_message("assistant"):
+                st.markdown(chat['content'], unsafe_allow_html=True)
+    
+    # Document Q&A input
+    doc_query = st.chat_input("Ask about your HVAC documents...", key="doc_qa_input")
+    
+    if doc_query:
+        # Add user message to history
+        st.session_state.doc_chat_history.append({'role': 'user', 'content': doc_query})
+        
+        try:
+            with st.spinner("🔍 Searching documents..."):
+                # Get context from documents
+                context = st.session_state.retriever.get_context_for_generation(doc_query, top_k=4)
+                
+                # Generate answer
+                answer = st.session_state.doc_generator.generate_document_answer(doc_query, context)
+            
+            # Add assistant response to history
+            st.session_state.doc_chat_history.append({'role': 'assistant', 'content': answer})
+            
+        except Exception as e:
+            error_msg = f"""❌ **Error Occurred**
+
+An error occurred while processing your query: `{str(e)}`
+
+**Troubleshooting steps:**
+1. Try asking a simpler question
+2. Check if your documents contain relevant HVAC content
+3. Try re-uploading documents if issues persist
+
+*Technical details have been logged.*"""
+            st.session_state.doc_chat_history.append({'role': 'assistant', 'content': error_msg})
+        
+        st.rerun()
+    
+    st.markdown("---")
+    
+    # Management section
+    st.markdown("### ⚙️ Document Management")
+    
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        if st.button("🧹 Clear Chat History", use_container_width=True, type="secondary"):
+            st.session_state.doc_chat_history = [
+                {
+                    "role": "assistant", 
+                    "content": "Document chat history cleared. Ask me anything about your uploaded HVAC documents!"
+                }
+            ]
+            st.rerun()
+    
+    with col2:
+        if st.button("🔄 Re-index Documents", use_container_width=True, type="secondary"):
+            with st.spinner("Re-indexing documents..."):
+                num_chunks = st.session_state.retriever.build_index(
+                    st.session_state.documents['texts'],
+                    st.session_state.documents['names']
+                )
+            st.success(f"✅ Documents re-indexed ({num_chunks} chunks)")
+            st.rerun()
+    
+    with col3:
+        if st.button("📊 Show Statistics", use_container_width=True):
+            st.info("**Document Statistics:**")
+            st.write(f"- Total documents: {len(st.session_state.documents['texts'])}")
+            st.write(f"- Text chunks: {len(st.session_state.retriever.chunks)}")
+            st.write(f"- Index status: {'✅ Ready' if st.session_state.retriever.is_initialized else '❌ Not ready'}")
+            
+            if st.session_state.retriever.chunks:
+                avg_chunk_length = sum(len(chunk) for chunk in st.session_state.retriever.chunks) / len(st.session_state.retriever.chunks)
+                st.write(f"- Average chunk length: {avg_chunk_length:.0f} characters")
+
+# -----------------------------
+# MAIN APP - UPDATED VERSION
+# -----------------------------
+def main():
+    """Main application with DeepSeek-like UI"""
+    st.set_page_config(
+        page_title="HVAC Engineering Assistant",
+        layout="wide",
+        page_icon="🔧",
+        initial_sidebar_state="expanded",
+        menu_items={
+            'Get Help': 'https://github.com/yourusername/hvac-assistant',
+            'Report a bug': 'https://github.com/yourusername/hvac-assistant/issues',
+            'About': "# HVAC Engineering Assistant\n### Professional HVAC Design and Analysis Tool"
+        }
+    )
+    
+    # Apply custom CSS
+    apply_custom_css()
+    
+    # Initialize session states
+    if 'chat_history' not in st.session_state:
+        st.session_state.chat_history = [
+            {"role": "assistant", "content": create_welcome_message()}
+        ]
+    
+    if 'current_chat' not in st.session_state:
+        st.session_state.current_chat = []
+    
+    # Initialize components
+    if 'retriever' not in st.session_state:
+        st.session_state.retriever = AdvancedRetriever()
+    
+    if 'generator' not in st.session_state:
+        st.session_state.generator = EnhancedGenerator()
+    
+    if 'assistant' not in st.session_state:
+        st.session_state.assistant = StrictHVACAssistant()  # Changed to StrictHVACAssistant
+    
+    if 'documents' not in st.session_state:
+        st.session_state.documents = {
+            'texts': [],
+            'names': [],
+            'processed': False,
+            'uploaded_this_session': False
+        }
+    
+    # Initialize current page
+    if 'current_page' not in st.session_state:
+        st.session_state.current_page = "chat"
+    
+    # Sidebar with DeepSeek-like layout
+    with st.sidebar:
+        st.markdown("""
+        <div style="text-align: center; margin-bottom: 2rem;">
+        <h1 style="color: #00D4AA; margin-bottom: 0.5rem;">🔧</h1>
+        <h3 style="color: #FFFFFF; margin-top: 0;">HVAC Assistant</h3>
+        <p style="color: #888; font-size: 0.9em;">Professional HVAC Engineering Support</p>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        st.markdown("---")
+        
+        # Navigation Menu
+        st.markdown("### 🧭 Navigation")
+        
+        # Navigation buttons
+        nav_col1, nav_col2, nav_col3 = st.columns(3)
+        with nav_col1:
+            chat_active = st.session_state.current_page == "chat"
+            if st.button("💬", 
+                        use_container_width=True, 
+                        help="Chat with HVAC Assistant", 
+                        type="primary" if chat_active else "secondary"):
+                st.session_state.current_page = "chat"
+                st.rerun()
+        
+        with nav_col2:
+            calc_active = st.session_state.current_page == "calc"
+            if st.button("📊", 
+                        use_container_width=True, 
+                        help="HVAC TR Calculations",
+                        type="primary" if calc_active else "secondary"):
+                st.session_state.current_page = "calc"
+                st.rerun()
+        
+        with nav_col3:
+            docs_active = st.session_state.current_page == "docs"
+            if st.button("📚", 
+                        use_container_width=True, 
+                        help="HVAC Document Q&A",
+                        type="primary" if docs_active else "secondary"):
+                st.session_state.current_page = "docs"
+                st.rerun()
+        
+        # Show current page label
+        page_labels = {
+            "chat": "💬 **Chat** - HVAC Conversation",
+            "calc": "📊 **TR Calculation** - Cooling Load Analysis",
+            "docs": "📚 **Document Q&A** - HVAC File Analysis"
+        }
+        
+        current_page_label = page_labels.get(st.session_state.current_page, "Select a mode")
+        
+        st.markdown(f"""
+        <div style="background: rgba(0, 212, 170, 0.1); padding: 0.75rem; border-radius: 8px; 
+                    border: 1px solid rgba(0, 212, 170, 0.3); margin: 1rem 0;">
+        <p style="color: #00D4AA; margin: 0; font-size: 0.9em; font-weight: bold;">
+        {current_page_label}
+        </p>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        # Specialized focus indicator
+        st.markdown("""
+        <div class="out-of-scope-warning" style="margin: 1rem 0;">
+        <strong style="color: #FF6B6B;">🎯 Specialized Focus</strong>
+        <p style="color: #CCCCCC; font-size: 0.9em; margin: 0.5rem 0 0 0;">
+        I work exclusively on <strong>HVAC Engineering</strong> topics.
+        </p>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        st.markdown("---")
+        
+        # Chat History Section (Like DeepSeek)
+        st.markdown("### 📝 Chat History")
+        
+        if len(st.session_state.chat_history) > 1:
+            # Show recent chats in sidebar
+            chat_items = []
+            for i, chat in enumerate(st.session_state.chat_history):
+                if chat['role'] == 'user':
+                    # Truncate long messages
+                    message_preview = chat['content'][:40] + "..." if len(chat['content']) > 40 else chat['content']
+                    chat_items.append((i, message_preview))
+            
+            # Show last 10 user messages
+            for idx, (chat_idx, message_preview) in enumerate(chat_items[-10:]):
+                if st.button(
+                    f"👤 {message_preview}",
+                    key=f"history_{chat_idx}",
+                    use_container_width=True,
+                    help="Click to view this conversation"
+                ):
+                    # Find the corresponding assistant response
+                    if chat_idx + 1 < len(st.session_state.chat_history):
+                        assistant_response = st.session_state.chat_history[chat_idx + 1]
+                        st.session_state.current_chat = [
+                            {"role": "user", "content": st.session_state.chat_history[chat_idx]['content']},
+                            {"role": "assistant", "content": assistant_response['content']}
+                        ]
+                        st.session_state.current_page = "chat"
+                        st.rerun()
+        else:
+            st.info("No chat history yet")
+        
+        # Clear history button
+        if st.button("🗑️ Clear History", use_container_width=True, type="secondary"):
+            st.session_state.chat_history = [
+                {"role": "assistant", "content": create_welcome_message()}
+            ]
+            st.session_state.current_chat = []
+            st.rerun()
+        
+        st.markdown("---")
+        
+        # Document Status
+        st.markdown("### 📄 HVAC Documents")
+        
+        if st.session_state.documents['processed']:
+            docs_count = len(st.session_state.documents['texts'])
+            chunks_count = len(st.session_state.retriever.chunks) if hasattr(st.session_state.retriever, 'chunks') else 0
+            
+            st.markdown(f"""
+            <div style="background: rgba(0, 212, 170, 0.1); padding: 1rem; border-radius: 8px; border: 1px solid rgba(0, 212, 170, 0.3);">
+            <div style="display: flex; align-items: center; margin-bottom: 0.5rem;">
+            <div style="width: 10px; height: 10px; border-radius: 50%; background-color: #00D4AA; margin-right: 8px;"></div>
+            <strong style="color: #00D4AA;">✅ HVAC Documents Loaded</strong>
+            </div>
+            <p style="color: #CCCCCC; font-size: 0.9em; margin: 0;">
+            <strong>{docs_count}</strong> HVAC document(s)<br>
+            <strong>{chunks_count}</strong> text chunks
+            </p>
+            </div>
+            """, unsafe_allow_html=True)
+            
+            if st.button("Clear Documents", use_container_width=True, type="secondary"):
+                st.session_state.retriever = AdvancedRetriever()
+                st.session_state.documents = {
+                    'texts': [], 
+                    'names': [], 
+                    'processed': False,
+                    'uploaded_this_session': False
+                }
+                if 'doc_generator' in st.session_state:
+                    del st.session_state.doc_generator
+                if 'doc_chat_history' in st.session_state:
+                    del st.session_state.doc_chat_history
+                st.success("HVAC documents cleared!")
+                st.rerun()
+        else:
+            st.info("No HVAC documents uploaded")
+        
+        st.markdown("---")
+        
+        # Quick Actions
+        st.markdown("### ⚡ Quick Actions")
+        
+        # Document upload in sidebar
+        uploaded_files = st.file_uploader(
+            "Upload HVAC Documents",
+            type=["pdf", "docx", "txt", "xlsx", "json"],
+            accept_multiple_files=True,
+            help="Upload HVAC documents for analysis",
+            label_visibility="collapsed",
+            key="sidebar_uploader"
+        )
+        
+        if uploaded_files and st.button("Process HVAC Files", use_container_width=True, type="primary"):
+            new_docs = []
+            new_names = []
+            
+            for f in uploaded_files:
+                if f.name not in st.session_state.documents['names']:
+                    try:
+                        with st.spinner(f"Processing {f.name[:30]}..."):
+                            doc_text = process_uploaded_file(f)
+                            if doc_text and len(doc_text.strip()) > 50:
+                                new_docs.append(doc_text)
+                                new_names.append(f.name)
+                    except Exception as e:
+                        st.error(f"Error with {f.name}: {e}")
+            
+            if new_docs:
+                st.session_state.documents['texts'].extend(new_docs)
+                st.session_state.documents['names'].extend(new_names)
+                
+                with st.spinner("Building HVAC document index..."):
+                    num_chunks = st.session_state.retriever.build_index(
+                        st.session_state.documents['texts'],
+                        st.session_state.documents['names']
+                    )
+                
+                st.session_state.documents['processed'] = True
+                st.session_state.documents['uploaded_this_session'] = True
+                
+                st.success(f"✅ {len(new_docs)} HVAC document(s) uploaded!")
+                st.rerun()
+        
+        st.markdown("---")
+        
+        # Footer
+        st.markdown("""
+        <div style="text-align: center; color: #666; font-size: 0.8em; margin-top: 2rem;">
+        <p>HVAC Engineering Assistant v1.0</p>
+        <p>© 2024 Professional HVAC Tools</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    # Main Content Area
+    if st.session_state.current_page == "chat":
+        # CHAT PAGE
+        st.title("💬 HVAC Chat Assistant")
+        st.markdown("<p style='color: #888; margin-top: -1rem; margin-bottom: 2rem;'>Ask me anything about HVAC Query, calculations</p>", unsafe_allow_html=True)
+        
+        # Display current chat
+        for chat in st.session_state.current_chat:
+            if chat['role'] == 'user':
+                with st.chat_message("user"):
+                    st.write(chat['content'])
+            else:
+                with st.chat_message("assistant"):
+                    st.markdown(chat['content'], unsafe_allow_html=True)
+        
+        # Display welcome if no current chat
+        if not st.session_state.current_chat:
+            with st.chat_message("assistant"):
+                st.markdown(create_welcome_message(), unsafe_allow_html=True)
+        
+        # Quick suggestions
+        st.markdown("### 💡 HVAC Suggestions")
+        
+        suggestion_cols = st.columns(4)
+        suggestions = QUERY_SUGGESTIONS[:8]
+        
+        for idx, suggestion in enumerate(suggestions):
+            col_idx = idx % 4
+            with suggestion_cols[col_idx]:
+                if st.button(
+                    f"{suggestion['icon']} {suggestion['text']}",
+                    use_container_width=True,
+                    key=f"quick_{idx}",
+                    help=f"Click to ask: {suggestion['text']}"
+                ):
+                    if suggestion['type'] == 'calculation':
+                        st.session_state.current_page = "calc"
+                        st.rerun()
+                    else:
+                        st.session_state.current_chat.append({'role': 'user', 'content': suggestion['text']})
+                        st.session_state.chat_history.append({'role': 'user', 'content': suggestion['text']})
+                        response = st.session_state.assistant.get_hvac_specific_response(suggestion['text'])
+                        st.session_state.current_chat.append({'role': 'assistant', 'content': response})
+                        st.session_state.chat_history.append({'role': 'assistant', 'content': response})
+                        st.rerun()
+        
+        st.markdown("---")
+        
+        # Chat input
+        prompt = st.chat_input("Type your HVAC question here...", key="main_chat_input")
+        
+        if prompt:
+            # Add to current chat
+            st.session_state.current_chat.append({'role': 'user', 'content': prompt})
+            
+            # Add to full history
+            st.session_state.chat_history.append({'role': 'user', 'content': prompt})
+            
+            # Check if query is HVAC-related
+            is_hvac, reason = st.session_state.assistant.is_strict_hvac_question(prompt)
+            
+            if is_hvac:
+                # Generate HVAC-specific response
+                response = st.session_state.assistant.get_hvac_specific_response(prompt)
+            else:
+                # Generate out-of-scope response
+                response = st.session_state.assistant.get_non_hvac_response(prompt)
+            
+            # Add response to chats
+            st.session_state.current_chat.append({'role': 'assistant', 'content': response})
+            st.session_state.chat_history.append({'role': 'assistant', 'content': response})
+            
+            st.rerun()
+    
+    elif st.session_state.current_page == "calc":
+        # TR CALCULATION PAGE
+        tr_calculation_tab()
+    
+    elif st.session_state.current_page == "docs":
+        # DOCUMENT Q&A PAGE
+        document_qa_page()
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
